@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define MAX_CHARTS 3
-#define MAX_CHART_NOTES 128
+#define MAX_CHART_NOTES 1024
 
 typedef struct {
     char osu_path[96];
@@ -208,6 +208,7 @@ static uint8_t osu_x_to_lane(int x) {
 bool chart_open(int index) {
     chart_note_count = 0;
     chart_note_index = 0;
+    bool notes_overflow = false;
 
     if (index < 0 || index >= chart_count_value) return false;
 
@@ -270,10 +271,18 @@ bool chart_open(int index) {
                 chart_notes[chart_note_count].time_ms = (uint32_t)time_ms;
                 chart_notes[chart_note_count].duration_ms = duration;
                 chart_note_count++;
+            } else {
+                notes_overflow = true;
             }
         }
 
         ff_fclose(osu);
+    }
+
+    if (notes_overflow) {
+        printf("Chart exceeds maximum supported notes (%d)\n",
+               MAX_CHART_NOTES);
+        return false;
     }
 
     if (chart_note_count == 0) {

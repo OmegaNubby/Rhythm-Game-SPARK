@@ -26,7 +26,7 @@ void tile_input_poll(void);
 // Pop the oldest event. Returns false if queue empty.
 bool tile_input_get_event(tile_event_t *out);
 
-// Current held state of a lane (true while pressed). Used for hold notes.
+// Current held state of a lane (true while pressed). Releases are debounced.
 bool tile_input_is_down(uint8_t lane);
 
 // Bit N is set when lane N is currently pressed.

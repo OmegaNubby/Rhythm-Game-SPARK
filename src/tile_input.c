@@ -11,11 +11,14 @@
 // Default thresholds. We can tune these after seeing your actual ADC readings.
 #define DEFAULT_PRESS_THRESHOLD   1000
 #define DEFAULT_RELEASE_THRESHOLD 700
+#define RELEASE_DEBOUNCE_MS       30
 
 static uint16_t press_threshold[NUM_LANES];
 static uint16_t release_threshold[NUM_LANES];
 
 static bool lane_down[NUM_LANES];
+static bool release_pending[NUM_LANES];
+static uint32_t release_since_ms[NUM_LANES];
 
 static tile_event_t event_queue[EVENT_QUEUE_SIZE];
 static volatile uint8_t queue_head = 0;
@@ -50,6 +53,8 @@ void tile_input_init(void)
         release_threshold[lane] = DEFAULT_RELEASE_THRESHOLD;
 
         lane_down[lane] = false;
+        release_pending[lane] = false;
+        release_since_ms[lane] = 0;
     }
 
     queue_head = 0;
@@ -58,6 +63,8 @@ void tile_input_init(void)
 
 void tile_input_poll(void)
 {
+    uint32_t now = audio_time_ms();
+
     for (uint8_t lane = 0; lane < NUM_LANES; lane++) {
         adc_select_input(FSR_ADC_CHANNEL(lane));
 
@@ -67,13 +74,24 @@ void tile_input_poll(void)
             pressure >= press_threshold[lane]) {
 
             lane_down[lane] = true;
+            release_pending[lane] = false;
             queue_event(lane, TILE_PRESS, pressure);
 
-        } else if (lane_down[lane] &&
-                   pressure <= release_threshold[lane]) {
+        } else if (lane_down[lane]) {
+            if (pressure > release_threshold[lane]) {
+                release_pending[lane] = false;
+                continue;
+            }
 
-            lane_down[lane] = false;
-            queue_event(lane, TILE_RELEASE, pressure);
+            if (!release_pending[lane]) {
+                release_pending[lane] = true;
+                release_since_ms[lane] = now;
+            } else if ((uint32_t)(now - release_since_ms[lane]) >=
+                       RELEASE_DEBOUNCE_MS) {
+                lane_down[lane] = false;
+                release_pending[lane] = false;
+                queue_event(lane, TILE_RELEASE, pressure);
+            }
         }
     }
 }
