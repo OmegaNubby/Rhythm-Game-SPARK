@@ -37,6 +37,39 @@ static bool has_extension(const char *name, const char *extension) {
     return true;
 }
 
+static bool starts_with_case_insensitive(const char *text, const char *prefix) {
+    while (*prefix != '\0') {
+        char a = *text++;
+        char b = *prefix++;
+        if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+        if (b >= 'A' && b <= 'Z') b = (char)(b + ('a' - 'A'));
+        if (a != b) return false;
+    }
+    return true;
+}
+
+static int chart_menu_order(const chart_entry_t *chart) {
+    // Keep this aligned with the fixed song order in ui_menu_select_song().
+    if (starts_with_case_insensitive(chart->info.title, "twinkle")) return 0;
+    if (starts_with_case_insensitive(chart->info.title, "never")) return 1;
+    if (starts_with_case_insensitive(chart->info.title, "flurry")) return 2;
+    return 3;
+}
+
+static void sort_charts_for_menu(void) {
+    for (int i = 1; i < chart_count_value; i++) {
+        chart_entry_t chart = charts[i];
+        int order = chart_menu_order(&chart);
+        int j = i;
+
+        while (j > 0 && chart_menu_order(&charts[j - 1]) > order) {
+            charts[j] = charts[j - 1];
+            j--;
+        }
+        charts[j] = chart;
+    }
+}
+
 static void strip_line(char *line) {
     size_t len = strlen(line);
     while (len > 0 &&
@@ -144,6 +177,7 @@ bool chart_init(void) {
     if (f_mount(&fs, "0:", 1) == FR_OK) {
         scan_directory("");
         if (chart_count_value == 0) scan_directory("/charting");
+        sort_charts_for_menu();
     }
 
     return chart_count_value > 0;

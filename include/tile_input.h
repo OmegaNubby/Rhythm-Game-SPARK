@@ -29,6 +29,9 @@ bool tile_input_get_event(tile_event_t *out);
 // Current held state of a lane (true while pressed). Used for hold notes.
 bool tile_input_is_down(uint8_t lane);
 
+// Bit N is set when lane N is currently pressed.
+uint8_t tile_input_pressed_mask(void);
+
 // Tuning: press/release thresholds (with hysteresis), raw ADC units.
 void tile_input_set_thresholds(uint8_t lane, uint16_t press, uint16_t release);
 

@@ -113,7 +113,8 @@ WEAK bool tile_input_get_event(tile_event_t *out) {
 
 // ------------------------------------------------- stub render + UI (serial)
 WEAK void render_init(void) {}
-WEAK void render_frame(const game_state_t *s, const note_view_t *n, int c) {
+WEAK void render_frame(const game_state_t *s, const note_view_t *n, int c,
+                       uint8_t pressed_lanes) {
     static uint32_t last;
     if (s->song_time_ms - last >= 500) {
         last = s->song_time_ms;
@@ -122,6 +123,7 @@ WEAK void render_frame(const game_state_t *s, const note_view_t *n, int c) {
                s->combo, s->hits, s->misses);
     }
     (void)n;
+    (void)pressed_lanes;
 }
 WEAK void    ui_init(void) {}
 WEAK void    ui_update(const game_state_t *s) { (void)s; }

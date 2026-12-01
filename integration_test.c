@@ -185,7 +185,8 @@ int main(void) {
         test_state = game_get_state();
         note_view_t note_views[MAX_NOTE_VIEWS];
         int visible_notes = game_get_note_views(note_views, MAX_NOTE_VIEWS);
-        render_frame(test_state, note_views, visible_notes);
+        render_frame(test_state, note_views, visible_notes,
+                     tile_input_pressed_mask());
 
         uint32_t now = time_us_32();
 
@@ -222,7 +223,7 @@ int main(void) {
     // ---------------------------------------------------------
 
     ui_update(test_state);
-    render_frame(test_state, NULL, 0);
+    render_frame(test_state, NULL, 0, tile_input_pressed_mask());
 
     printf("\n===============================\n");
     printf(" INTEGRATION TEST COMPLETE\n");

@@ -64,7 +64,8 @@ int main(void)
                 }
             }
 
-            render_frame(&test_state, notes, count);
+            render_frame(&test_state, notes, count,
+                         tile_input_pressed_mask());
 
             last_render = now;
         }

@@ -223,6 +223,20 @@ static uint16_t lane_background(uint8_t lane)
     return (lane % 2 == 0) ? LANE_BG_1 : LANE_BG_2;
 }
 
+static void draw_hit_receptors(uint8_t pressed_lanes)
+{
+    for (int lane = 0; lane < LANE_COUNT; lane++) {
+        int x = FIELD_X + lane * LANE_W + 6;
+        bool pressed = (pressed_lanes & (1u << lane)) != 0;
+        uint16_t color = pressed ? TFT_GREEN : lane_colors[lane];
+
+        tft_fill_rect(x, HIT_LINE_Y - 3, NOTE_W, 2, color);
+        tft_fill_rect(x, HIT_LINE_Y + 3, NOTE_W, 2, color);
+        tft_fill_rect(x, HIT_LINE_Y + 7, NOTE_W, 3,
+                      pressed ? TFT_GREEN : lane_background((uint8_t)lane));
+    }
+}
+
 // --------------------------------------------------
 // Note positioning
 // --------------------------------------------------
@@ -370,7 +384,8 @@ void render_init(void)
 
 void render_frame(const game_state_t *st,
                   const note_view_t *notes,
-                  int count)
+                  int count,
+                  uint8_t pressed_lanes)
 {
     if (st == NULL)
         return;
@@ -425,5 +440,6 @@ void render_frame(const game_state_t *st,
         HIT_COLOR
     );
 
+    draw_hit_receptors(pressed_lanes);
     draw_status(st);
 }

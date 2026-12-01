@@ -60,7 +60,7 @@ int main(void) {
             note_view_t views[MAX_NOTE_VIEWS];
             int n = game_get_note_views(views, MAX_NOTE_VIEWS);
 
-            render_frame(s, views, n);
+            render_frame(s, views, n, tile_input_pressed_mask());
 
             uint32_t t = time_us_32();
             if (t - last_ui >= UI_PERIOD_US) {

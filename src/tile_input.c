@@ -99,6 +99,17 @@ bool tile_input_is_down(uint8_t lane)
     return lane_down[lane];
 }
 
+uint8_t tile_input_pressed_mask(void)
+{
+    uint8_t mask = 0;
+    for (uint8_t lane = 0; lane < NUM_LANES; lane++) {
+        if (lane_down[lane]) {
+            mask |= (uint8_t)(1u << lane);
+        }
+    }
+    return mask;
+}
+
 void tile_input_set_thresholds(uint8_t lane, uint16_t press, uint16_t release)
 {
     if (lane >= NUM_LANES || release > press) {
