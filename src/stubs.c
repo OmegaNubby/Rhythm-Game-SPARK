@@ -59,15 +59,35 @@ WEAK bool chart_next_note(chart_note_t *o) {
 
 // ------------------------------------------------------------- stub audio
 static bool     stub_playing;
+static bool     stub_paused;
 static uint32_t stub_t0;
+static uint32_t stub_pause_time;
 
 WEAK void audio_init(void) {}
 WEAK bool audio_load(const char *p) { (void)p; stub_playing = false; return true; }
-WEAK void audio_start(void) { stub_t0 = to_ms_since_boot(get_absolute_time()); stub_playing = true; }
-WEAK void audio_stop(void)  { stub_playing = false; }
+WEAK void audio_start(void) {
+    stub_t0 = to_ms_since_boot(get_absolute_time());
+    stub_playing = true;
+    stub_paused = false;
+}
+WEAK void audio_pause(void) {
+    if (!stub_playing || stub_paused) return;
+    stub_pause_time = to_ms_since_boot(get_absolute_time());
+    stub_paused = true;
+}
+WEAK void audio_resume(void) {
+    if (!stub_playing || !stub_paused) return;
+    stub_t0 += to_ms_since_boot(get_absolute_time()) - stub_pause_time;
+    stub_paused = false;
+}
+WEAK void audio_stop(void)  { stub_playing = false; stub_paused = false; }
 WEAK void audio_refill(void) {}
 WEAK uint32_t audio_time_ms(void) {
-    return stub_playing ? to_ms_since_boot(get_absolute_time()) - stub_t0 : 0;
+    if (!stub_playing) return 0;
+    uint32_t now = stub_paused
+                 ? stub_pause_time
+                 : to_ms_since_boot(get_absolute_time());
+    return now - stub_t0;
 }
 WEAK bool audio_is_finished(void) { return audio_time_ms() > STUB_END_MS; }
 

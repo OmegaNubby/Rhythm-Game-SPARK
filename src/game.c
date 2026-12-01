@@ -6,7 +6,7 @@
 //
 // Flow each frame (game_update):
 //   1. consume tile events      -> judge presses / releases
-//   2. spawn upcoming notes     -> chart_next_note() within LEAD_MS
+//   2. spawn upcoming notes     -> chart_next_note() within NOTE_TRAVEL_MS
 //   3. expire notes             -> misses, hold completion/break
 //   4. detect end of song       -> GAME_RESULTS
 
@@ -16,16 +16,22 @@
 #include "audio.h"
 #include <string.h>
 
-#define LEAD_MS              1500   // note spawns this long before its hit time
+#define NOTE_TRAVEL_MS       1364   // 1500 ms at 1.1x scroll speed
 #define MAX_ACTIVE           MAX_NOTE_VIEWS
 #define PERFECT_BASE_MS      40     // widened at lower difficulty
 #define GOOD_BASE_MS         80
 #define HOLD_RELEASE_TOL_MS  120    // may release this early and still count
+#define TAP_CLEAR_MS         180    // time for a 12 px tap to clear the hit line
 #define HOLD_BONUS           200
 #define SCORE_PERFECT        300
 #define SCORE_GOOD           100
 
-typedef enum { SLOT_FREE, SLOT_PENDING, SLOT_HOLDING } slot_state_t;
+typedef enum {
+    SLOT_FREE,
+    SLOT_PENDING,
+    SLOT_HOLDING,
+    SLOT_PASSED
+} slot_state_t;
 
 typedef struct {
     slot_state_t state;
@@ -109,7 +115,7 @@ static void handle_press(const tile_event_t *ev) {
     if (slots[best].note.duration_ms > 0)
         slots[best].state = SLOT_HOLDING;
     else
-        slots[best].state = SLOT_FREE;
+        slots[best].state = SLOT_PASSED;
 }
 
 static void handle_release(const tile_event_t *ev) {
@@ -121,7 +127,7 @@ static void handle_release(const tile_event_t *ev) {
         } else {
             register_miss(ev->lane);             // let go too early
         }
-        slots[i].state = SLOT_FREE;
+        slots[i].state = SLOT_PASSED;
     }
 }
 
@@ -159,6 +165,20 @@ void game_start(int song_index, uint8_t difficulty) {
     st.phase = GAME_PLAYING;
 }
 
+void game_pause(void) {
+    if (st.phase != GAME_PLAYING) return;
+
+    audio_pause();
+    st.phase = GAME_PAUSED;
+}
+
+void game_resume(void) {
+    if (st.phase != GAME_PAUSED) return;
+
+    audio_resume();
+    st.phase = GAME_PLAYING;
+}
+
 void game_stop(void) {
     audio_stop();
     clear_slots();
@@ -181,7 +201,7 @@ void game_update(void) {
     }
 
     // 2. spawn upcoming notes
-    while (have_lookahead && lookahead.time_ms <= now + LEAD_MS) {
+    while (have_lookahead && lookahead.time_ms <= now + NOTE_TRAVEL_MS) {
         int s = find_free_slot();
         if (s < 0) break;                       // retry next frame
         slots[s].state = SLOT_PENDING;
@@ -194,7 +214,7 @@ void game_update(void) {
         if (slots[i].state == SLOT_PENDING) {
             if (now > slots[i].note.time_ms + good_ms) {
                 register_miss(slots[i].note.lane);
-                slots[i].state = SLOT_FREE;
+                slots[i].state = SLOT_PASSED;
             }
         } else if (slots[i].state == SLOT_HOLDING) {
             uint32_t end = note_end(&slots[i].note);
@@ -204,8 +224,14 @@ void game_update(void) {
             } else if (!tile_input_is_down(slots[i].note.lane) &&
                        now + HOLD_RELEASE_TOL_MS < end) {
                 register_miss(slots[i].note.lane);   // backup: missed release
-                slots[i].state = SLOT_FREE;
+                slots[i].state = SLOT_PASSED;
             }
+        } else if (slots[i].state == SLOT_PASSED) {
+            uint32_t clear_time = slots[i].note.duration_ms > 0
+                                ? note_end(&slots[i].note)
+                                : slots[i].note.time_ms + TAP_CLEAR_MS;
+            if (now >= clear_time)
+                slots[i].state = SLOT_FREE;
         }
     }
 
@@ -228,14 +254,18 @@ int game_get_note_views(note_view_t *out, int max) {
         if (slots[i].state == SLOT_FREE) continue;
 
         const chart_note_t *c = &slots[i].note;
-        int32_t head = ((int32_t)now - (int32_t)(c->time_ms - LEAD_MS)) * 1000 / LEAD_MS;
+        int32_t head = ((int32_t)now -
+                        (int32_t)(c->time_ms - NOTE_TRAVEL_MS)) *
+                       1000 / NOTE_TRAVEL_MS;
         int32_t tail = head;
         bool is_hold = c->duration_ms > 0;
 
         if (is_hold) {
-            tail = ((int32_t)now - (int32_t)(note_end(c) - LEAD_MS)) * 1000 / LEAD_MS;
+            tail = ((int32_t)now -
+                    (int32_t)(note_end(c) - NOTE_TRAVEL_MS)) *
+                   1000 / NOTE_TRAVEL_MS;
             // tail is the trailing (upper) edge; head the leading (lower) edge
-            if (slots[i].state == SLOT_HOLDING && head > 1000) head = 1000;
+            if (slots[i].state != SLOT_PENDING && head > 1000) head = 1000;
         }
 
         out[n].lane    = c->lane;

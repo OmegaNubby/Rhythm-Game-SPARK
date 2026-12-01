@@ -26,6 +26,9 @@ int main(void) {
     }
 
     uint32_t last_ui = 0;
+    bool resume_countdown_active = false;
+    uint32_t resume_countdown_start_ms = 0;
+    int pause_overlay_countdown = -1;
 
     while (true) {
         const game_state_t *s = game_get_state();
@@ -50,6 +53,21 @@ int main(void) {
         }
 
         case GAME_PLAYING: {
+            if (ui_get_key() == '*') {
+                game_pause();
+                s = game_get_state();
+
+                note_view_t views[MAX_NOTE_VIEWS];
+                int n = game_get_note_views(views, MAX_NOTE_VIEWS);
+                render_frame(s, views, n, tile_input_pressed_mask());
+                render_pause_overlay(0);
+                ui_update(s);
+
+                resume_countdown_active = false;
+                pause_overlay_countdown = 0;
+                break;
+            }
+
             audio_refill();
             tile_input_poll();
             game_update();
@@ -70,6 +88,46 @@ int main(void) {
             break;
         }
 
+        case GAME_PAUSED: {
+            tile_input_poll();
+            char key = ui_get_key();
+            uint32_t now = to_ms_since_boot(get_absolute_time());
+
+            if (key == 'D') {
+                game_stop();
+                render_reset();
+                resume_countdown_active = false;
+                pause_overlay_countdown = -1;
+                break;
+            }
+
+            if (key == '*' && !resume_countdown_active) {
+                resume_countdown_active = true;
+                resume_countdown_start_ms = now;
+                pause_overlay_countdown = -1;
+            }
+
+            if (resume_countdown_active) {
+                uint32_t elapsed = now - resume_countdown_start_ms;
+                if (elapsed >= 3000) {
+                    game_resume();
+                    render_reset();
+                    resume_countdown_active = false;
+                    pause_overlay_countdown = -1;
+                    break;
+                }
+
+                int countdown = 3 - (int)(elapsed / 1000);
+                if (countdown != pause_overlay_countdown) {
+                    render_pause_overlay((uint8_t)countdown);
+                    pause_overlay_countdown = countdown;
+                }
+            }
+
+            sleep_ms(10);
+            break;
+        }
+
         case GAME_RESULTS:
             ui_update(s);
             printf("Done. score=%lu max_combo=%u hits=%u misses=%u\n",
@@ -81,7 +139,6 @@ int main(void) {
             game_stop();                  // back to GAME_MENU
             break;
 
-        case GAME_PAUSED:
         default:
             audio_refill();
             break;

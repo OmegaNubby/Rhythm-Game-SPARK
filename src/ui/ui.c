@@ -100,6 +100,10 @@ void ui_init(void) {
     last_score_shown = 0;
 }
 
+char ui_get_key(void) {
+    return keypad_get_key();
+}
+
 // Interactive menu loop called by main.c during GAME_MENU
 int ui_menu_select_song(int count) {
     char line[24];
@@ -232,6 +236,11 @@ void ui_update(const game_state_t *st) {
             lcd_row(1, line);
             break;
         }
+
+        case GAME_PAUSED:
+            lcd_row(0, "Paused *:Resume");
+            lcd_row(1, "D:Song Menu");
+            break;
 
         case GAME_MENU:
         default:

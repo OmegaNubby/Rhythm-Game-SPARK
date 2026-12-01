@@ -48,6 +48,8 @@ typedef struct {
 // ---- Implemented by P1 (engine) ----
 void game_init(void);
 void game_start(int song_index, uint8_t difficulty);   // difficulty 1..3
+void game_pause(void);
+void game_resume(void);
 void game_stop(void);
 void game_update(void);                                // call every frame
 const game_state_t *game_get_state(void);

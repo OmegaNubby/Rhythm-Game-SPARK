@@ -12,7 +12,7 @@
 #define FIELD_X       8
 #define FIELD_TOP     52
 #define FIELD_BOTTOM  275
-#define HIT_LINE_Y    265
+#define HIT_LINE_Y    260
 #define FIELD_W       224
 #define LANE_COUNT    4
 #define LANE_W        (FIELD_W / LANE_COUNT)
@@ -337,8 +337,16 @@ static void draw_status(const game_state_t *st)
              (unsigned int)st->combo);
     draw_text(145, 20, number, TEXT_COLOR, 1);
 
-    // Clear and redraw judgement feedback.
+    // Clear and redraw hit timing instructions and judgement feedback.
     tft_fill_rect(0, 282, SCREEN_W, 38, PANEL_COLOR);
+    int judgement_y = 296;
+    if (st->song_time_ms < 5000) {
+        draw_text(45, 283, "PRESS WHEN NOTE HITS LINE",
+                  TEXT_COLOR, 1);
+        draw_text(33, 291, "HOLD UNTIL BAR END HITS LINE",
+                  TEXT_COLOR, 1);
+        judgement_y = 303;
+    }
 
     const char *judgement = "";
 
@@ -365,7 +373,7 @@ static void draw_status(const game_state_t *st)
 
     int x = (SCREEN_W - text_width) / 2;
 
-    draw_text(x, 296, judgement, TEXT_COLOR, 1);
+    draw_text(x, judgement_y, judgement, TEXT_COLOR, 1);
 }
 
 // --------------------------------------------------
@@ -377,9 +385,38 @@ void render_init(void)
     tft_init();
     tft_set_rotation(0);
 
-    previous_count = 0;
+    render_reset();
+}
 
+void render_reset(void)
+{
+    previous_count = 0;
     draw_background();
+}
+
+void render_pause_overlay(uint8_t countdown)
+{
+    const int x = 20;
+    const int y = 110;
+    const int w = 200;
+    const int h = 100;
+
+    tft_fill_rect(x, y, w, h, PANEL_COLOR);
+    tft_fill_rect(x, y, w, 2, TFT_WHITE);
+    tft_fill_rect(x, y + h - 2, w, 2, TFT_WHITE);
+    tft_fill_rect(x, y, 2, h, TFT_WHITE);
+    tft_fill_rect(x + w - 2, y, 2, h, TFT_WHITE);
+
+    draw_text(102, 124, "PAUSED", TEXT_COLOR, 1);
+    if (countdown > 0) {
+        char message[20];
+        snprintf(message, sizeof(message), "RESUMING IN %u",
+                 (unsigned int)countdown);
+        draw_text(81, 148, message, TEXT_COLOR, 1);
+    } else {
+        draw_text(78, 148, "STAR TO RESUME", TEXT_COLOR, 1);
+    }
+    draw_text(75, 174, "D FOR SONG MENU", TEXT_COLOR, 1);
 }
 
 void render_frame(const game_state_t *st,

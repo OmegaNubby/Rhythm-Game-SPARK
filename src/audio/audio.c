@@ -218,6 +218,22 @@ void audio_start(void) {
     schedule_next_sample(sample_alarm);
 }
 
+void audio_pause(void) {
+    if (!playing) return;
+
+    playing = false;
+    hardware_alarm_cancel(sample_alarm);
+    pwm_set_gpio_level(AUDIO_PIN, 128);
+}
+
+void audio_resume(void) {
+    if (playing || !file_open) return;
+
+    next_sample_time = get_absolute_time();
+    playing = true;
+    schedule_next_sample(sample_alarm);
+}
+
 // Call this often from the main loop.
 void audio_refill(void) {
     uint8_t tmp[READ_SIZE];

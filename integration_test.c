@@ -97,6 +97,7 @@ int main(void) {
     // 3. Select a song using the existing keypad UI
     // ---------------------------------------------------------
 
+select_song:
     printf("\n[6] Waiting for song selection...\n");
 
     int song = ui_menu_select_song(song_count);
@@ -177,6 +178,62 @@ int main(void) {
     const game_state_t *test_state = game_get_state();
 
     while (test_state->phase == GAME_PLAYING) {
+        if (ui_get_key() == '*') {
+            game_pause();
+            test_state = game_get_state();
+
+            note_view_t paused_views[MAX_NOTE_VIEWS];
+            int paused_count =
+                game_get_note_views(paused_views, MAX_NOTE_VIEWS);
+            render_frame(test_state, paused_views, paused_count,
+                         tile_input_pressed_mask());
+            render_pause_overlay(0);
+            ui_update(test_state);
+
+            bool countdown_active = false;
+            uint32_t countdown_start_ms = 0;
+            int last_countdown = 0;
+
+            while (game_get_state()->phase == GAME_PAUSED) {
+                tile_input_poll();
+                char key = ui_get_key();
+                uint32_t now =
+                    to_ms_since_boot(get_absolute_time());
+
+                if (key == 'D') {
+                    game_stop();
+                    render_reset();
+                    goto select_song;
+                }
+
+                if (key == '*' && !countdown_active) {
+                    countdown_active = true;
+                    countdown_start_ms = now;
+                    last_countdown = -1;
+                }
+
+                if (countdown_active) {
+                    uint32_t elapsed = now - countdown_start_ms;
+                    if (elapsed >= 3000) {
+                        game_resume();
+                        render_reset();
+                        break;
+                    }
+
+                    int countdown = 3 - (int)(elapsed / 1000);
+                    if (countdown != last_countdown) {
+                        render_pause_overlay((uint8_t)countdown);
+                        last_countdown = countdown;
+                    }
+                }
+
+                sleep_ms(10);
+            }
+
+            last_update = time_us_32();
+            continue;
+        }
+
         // Keep the PWM audio buffer filled.
         audio_refill();
         tile_input_poll();

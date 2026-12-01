@@ -4,6 +4,8 @@
 #include "game_state.h"
 
 void render_init(void);
+void render_reset(void);
+void render_pause_overlay(uint8_t countdown);
 
 // Draw one frame. Redraw only what changed where possible.
 // pressed_lanes uses bit N to indicate that lane N's FSR is currently down.
