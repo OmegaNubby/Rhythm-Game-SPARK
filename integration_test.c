@@ -12,6 +12,8 @@
 #include "lcd.h"
 #include "audio.h"
 #include "chart.h"
+#include "tile_input.h"
+#include "render.h"
 
 #define TEST_UPDATE_INTERVAL_US 100000
 
@@ -26,14 +28,6 @@ static void show_error(const char *message) {
 
     while (true) {
         sleep_ms(1000);
-    }
-}
-
-static void init_fsr_adc(void) {
-    adc_init();
-
-    for (int lane = 0; lane < NUM_LANES; lane++) {
-        adc_gpio_init(PIN_FSR_BASE + lane);
     }
 }
 
@@ -69,20 +63,23 @@ int main(void) {
     // 1. Initialize hardware modules
     // ---------------------------------------------------------
 
-    printf("\n[1] Initializing UI...\n");
+    printf("\n[1] Initializing TFT renderer...\n");
+    render_init();
+
+    printf("[2] Initializing UI...\n");
     ui_init();
 
-    printf("[2] Initializing audio...\n");
+    printf("[3] Initializing audio...\n");
     audio_init();
 
-    printf("[3] Initializing FSR ADC...\n");
-    init_fsr_adc();
+    printf("[4] Initializing tile input...\n");
+    tile_input_init();
 
     // ---------------------------------------------------------
     // 2. Initialize SD card and scan for charts
     // ---------------------------------------------------------
 
-    printf("[4] Initializing chart system...\n");
+    printf("[5] Initializing chart system...\n");
 
     if (!chart_init()) {
         show_error("SD INIT FAILED");
@@ -100,7 +97,7 @@ int main(void) {
     // 3. Select a song using the existing keypad UI
     // ---------------------------------------------------------
 
-    printf("\n[5] Waiting for song selection...\n");
+    printf("\n[6] Waiting for song selection...\n");
 
     int song = ui_menu_select_song(song_count);
 
@@ -117,19 +114,27 @@ int main(void) {
     }
 
     printf("\nSelected chart: %s\n", info.title);
-    printf("BPM: %u\n", info.bpm);
-    printf("Length: %lu ms\n", (unsigned long)info.length_ms);
     printf("Difficulty selection: %u\n", difficulty);
 
     // ---------------------------------------------------------
     // 4. Test chart parsing
     // ---------------------------------------------------------
 
-    printf("\n[6] Opening chart...\n");
+    printf("\n[7] Opening chart...\n");
 
     if (!chart_open(song)) {
         show_error("CHART OPEN FAILED");
     }
+
+    if (!chart_get_info(song, &info)) {
+        show_error("CHART INFO FAILED");
+    }
+    if (info.bpm == 0 || info.length_ms == 0) {
+        show_error("CHART META FAILED");
+    }
+
+    printf("BPM: %u\n", info.bpm);
+    printf("Length: %lu ms\n", (unsigned long)info.length_ms);
 
     int note_count = count_chart_notes();
 
@@ -154,31 +159,33 @@ int main(void) {
         show_error("NO AUDIO PATH");
     }
 
-    printf("\n[7] Loading audio: %s\n", wav_path);
+    printf("\n[8] Starting game with audio: %s\n", wav_path);
 
-    if (!audio_load(wav_path)) {
-        show_error("AUDIO LOAD FAILED");
+    // ---------------------------------------------------------
+    // 6. Start gameplay and monitor all hardware
+    // ---------------------------------------------------------
+
+    game_init();
+    game_start(song, difficulty);
+    if (game_get_state()->phase != GAME_PLAYING) {
+        show_error("GAME START FAILED");
     }
 
-    printf("Audio loaded successfully.\n");
-
-    // ---------------------------------------------------------
-    // 6. Start playback and monitor all hardware
-    // ---------------------------------------------------------
-
-    printf("\n[8] Starting playback...\n");
-
-    game_state_t test_state = {0};
-    test_state.phase = GAME_PLAYING;
-
-    audio_start();
+    printf("Game started; chart and audio loaded successfully.\n");
 
     uint32_t last_update = time_us_32();
-    uint32_t last_fsr_print = 0;
+    const game_state_t *test_state = game_get_state();
 
-    while (!audio_is_finished()) {
+    while (test_state->phase == GAME_PLAYING) {
         // Keep the PWM audio buffer filled.
         audio_refill();
+        tile_input_poll();
+        game_update();
+
+        test_state = game_get_state();
+        note_view_t note_views[MAX_NOTE_VIEWS];
+        int visible_notes = game_get_note_views(note_views, MAX_NOTE_VIEWS);
+        render_frame(test_state, note_views, visible_notes);
 
         uint32_t now = time_us_32();
 
@@ -189,14 +196,7 @@ int main(void) {
             last_update = now;
 
             uint32_t elapsed_ms = audio_time_ms();
-
-            test_state.song_time_ms = elapsed_ms;
-
-            // Use elapsed seconds as a changing display value.
-            // This is test instrumentation, not game scoring.
-            test_state.score = elapsed_ms / 1000;
-
-            ui_update(&test_state);
+            ui_update(test_state);
 
             // Read all four FSR ADC channels.
             uint16_t fsr_values[NUM_LANES];
@@ -214,7 +214,6 @@ int main(void) {
                 fsr_values[3]
             );
 
-            last_fsr_print = elapsed_ms;
         }
     }
 
@@ -222,12 +221,8 @@ int main(void) {
     // 7. Finish and display results
     // ---------------------------------------------------------
 
-    audio_stop();
-
-    test_state.phase = GAME_RESULTS;
-    test_state.song_time_ms = audio_time_ms();
-
-    ui_update(&test_state);
+    ui_update(test_state);
+    render_frame(test_state, NULL, 0);
 
     printf("\n===============================\n");
     printf(" INTEGRATION TEST COMPLETE\n");
@@ -235,7 +230,7 @@ int main(void) {
     printf("Chart: %s\n", info.title);
     printf("Notes parsed: %d\n", note_count);
     printf("Playback time: %lu ms\n",
-           (unsigned long)test_state.song_time_ms);
+           (unsigned long)audio_time_ms());
     printf("FSR monitoring: completed\n");
 
     lcd_clear();

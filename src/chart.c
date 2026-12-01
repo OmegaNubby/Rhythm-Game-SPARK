@@ -49,6 +49,7 @@ static void strip_line(char *line) {
 static void read_chart_header(chart_entry_t *chart) {
     FF_FILE *osu = ff_fopen(chart->osu_path, "r");
     char line[192];
+    bool in_timing_points = false;
 
     strncpy(chart->wav_path, "", sizeof(chart->wav_path));
     chart->info.difficulty = 1;
@@ -60,6 +61,15 @@ static void read_chart_header(chart_entry_t *chart) {
 
     while (ff_fgets(line, sizeof(line), osu) != NULL) {
         strip_line(line);
+
+        if (strncmp(line, "[TimingPoints]",
+                    sizeof("[TimingPoints]") - 1) == 0) {
+            in_timing_points = true;
+            continue;
+        }
+        if (line[0] == '[') {
+            in_timing_points = false;
+        }
 
         if (strncmp(line, "Title:", 6) == 0) {
             strncpy(chart->info.title, line + 6, CHART_TITLE_MAX);
@@ -74,18 +84,14 @@ static void read_chart_header(chart_entry_t *chart) {
             if (dot != NULL) strcpy(dot, ".wav");
         }
 
-        if (strncmp(line, "[TimingPoints]", 14) == 0) {
-            if (ff_fgets(line, sizeof(line), osu) != NULL) {
-                strip_line(line);
-                if (line[0] != '\0') {
-                    char *comma = strchr(line, ',');
-                    if (comma != NULL) {
-                        double beat_ms = strtod(comma + 1, NULL);
-                        if (beat_ms > 0.0)
-                            chart->info.bpm =
-                                (uint16_t)(60000.0 / beat_ms + 0.5);
-                    }
-                }
+        if (in_timing_points && chart->info.bpm == 0 &&
+            line[0] != '\0' && line[0] != '/') {
+            char *comma = strchr(line, ',');
+            if (comma != NULL) {
+                double beat_ms = strtod(comma + 1, NULL);
+                if (beat_ms > 0.0)
+                    chart->info.bpm =
+                        (uint16_t)(60000.0 / beat_ms + 0.5);
             }
         }
     }
@@ -176,12 +182,12 @@ bool chart_open(int index) {
         char line[192];
         bool hit_objects = false;
 
-        while (ff_fgets(line, sizeof(line), osu) != NULL &&
-               chart_note_count < MAX_CHART_NOTES) {
+        while (ff_fgets(line, sizeof(line), osu) != NULL) {
             char *trimmed = line;
             while (*trimmed == ' ' || *trimmed == '\t') trimmed++;
 
-            if (strncmp(trimmed, "[HitObjects]", 13) == 0) {
+            if (strncmp(trimmed, "[HitObjects]",
+                        sizeof("[HitObjects]") - 1) == 0) {
                 hit_objects = true;
                 continue;
             }
@@ -214,17 +220,23 @@ bool chart_open(int index) {
 
                 cursor = end + 1;
                 long end_time = strtol(cursor, &end, 10);
+                if (end == cursor ||
+                    (*end != ':' && *end != ',' && *end != '\0')) {
+                    continue;
+                }
                 if (end_time > time_ms)
                     duration = (uint16_t)(end_time - time_ms);
             }
 
-            chart_notes[chart_note_count].lane = osu_x_to_lane((int)x);
-            chart_notes[chart_note_count].time_ms = (uint32_t)time_ms;
-            chart_notes[chart_note_count].duration_ms = duration;
             uint32_t note_end = (uint32_t)time_ms + duration;
             if (note_end > charts[index].info.length_ms)
                 charts[index].info.length_ms = note_end;
-            chart_note_count++;
+            if (chart_note_count < MAX_CHART_NOTES) {
+                chart_notes[chart_note_count].lane = osu_x_to_lane((int)x);
+                chart_notes[chart_note_count].time_ms = (uint32_t)time_ms;
+                chart_notes[chart_note_count].duration_ms = duration;
+                chart_note_count++;
+            }
         }
 
         ff_fclose(osu);
