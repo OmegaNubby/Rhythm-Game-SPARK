@@ -291,15 +291,12 @@ select_song:
            (unsigned long)audio_time_ms());
     printf("FSR monitoring: completed\n");
 
-    lcd_clear();
-    lcd_set_cursor(0, 0);
-    lcd_write_string("TEST COMPLETE!");
-    lcd_set_cursor(1, 0);
-    lcd_write_string("Check Serial");
-
-    while (true) {
-        sleep_ms(1000);
+    for (int i = 0; i < 90; i++) {
+        ui_update(test_state);
+        sleep_ms(100);
     }
 
-    return 0;
+    game_stop();
+    render_reset();
+    goto select_song;
 }

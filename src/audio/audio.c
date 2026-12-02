@@ -39,6 +39,20 @@ static FIL wav;
 static bool file_open = false;
 static bool file_done = false;
 
+static void audio_output_enable(void) {
+    pwm_set_gpio_level(AUDIO_PIN, 128);
+    pwm_set_counter(slice, 0);
+    pwm_set_enabled(slice, true);
+    gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
+}
+
+static void audio_output_disable(void) {
+    pwm_set_gpio_level(AUDIO_PIN, 128);
+    gpio_set_function(AUDIO_PIN, GPIO_FUNC_SIO);
+    gpio_set_dir(AUDIO_PIN, GPIO_IN);
+    pwm_set_enabled(slice, false);
+}
+
 static uint16_t read_u16le(const uint8_t *bytes) {
     return (uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8);
 }
@@ -170,13 +184,15 @@ static void sample_alarm_callback(uint alarm_num) {
 }
 
 void audio_init(void) {
-    gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
     slice = pwm_gpio_to_slice_num(AUDIO_PIN);
 
     pwm_config cfg = pwm_get_default_config();
     pwm_config_set_wrap(&cfg, 255);
     pwm_config_set_clkdiv(&cfg, 2.0f);
-    pwm_init(slice, &cfg, true);
+    pwm_init(slice, &cfg, false);
+    pwm_set_gpio_level(AUDIO_PIN, 128);
+    gpio_init(AUDIO_PIN);
+    gpio_set_dir(AUDIO_PIN, GPIO_IN);
 
     sample_alarm = hardware_alarm_claim_unused(true);
     hardware_alarm_set_callback(sample_alarm, sample_alarm_callback);
@@ -214,6 +230,7 @@ void audio_start(void) {
     sample_period_remainder = 1000000u % sample_rate;
     sample_period_accumulator = 0;
     next_sample_time = get_absolute_time();
+    audio_output_enable();
     playing = true;
     schedule_next_sample(sample_alarm);
 }
@@ -223,13 +240,14 @@ void audio_pause(void) {
 
     playing = false;
     hardware_alarm_cancel(sample_alarm);
-    pwm_set_gpio_level(AUDIO_PIN, 128);
+    audio_output_disable();
 }
 
 void audio_resume(void) {
     if (playing || !file_open) return;
 
     next_sample_time = get_absolute_time();
+    audio_output_enable();
     playing = true;
     schedule_next_sample(sample_alarm);
 }
@@ -300,6 +318,6 @@ bool audio_is_finished(void) {
 void audio_stop(void) {
     playing = false;
     hardware_alarm_cancel(sample_alarm);
-    pwm_set_gpio_level(AUDIO_PIN, 128);
+    audio_output_disable();
     close_wav();
 }
