@@ -19,12 +19,12 @@ DWORD get_fattime(void) {
 #define RING_MASK    (RING_SIZE - 1)
 #define READ_SIZE    512
 
-static uint8_t ring[RING_SIZE];
+static uint16_t ring[RING_SIZE];
 static volatile uint32_t rd = 0, wr = 0;
 static volatile uint32_t sample_counter = 0;
 static volatile bool playing = false;
 
-static uint32_t sample_rate = 22050;
+static uint32_t sample_rate = 22050 ;
 static uint16_t channels;
 static uint16_t frame_size;
 static uint32_t data_remaining;
@@ -38,20 +38,6 @@ static absolute_time_t next_sample_time;
 static FIL wav;
 static bool file_open = false;
 static bool file_done = false;
-
-static void audio_output_enable(void) {
-    pwm_set_gpio_level(AUDIO_PIN, 128);
-    pwm_set_counter(slice, 0);
-    pwm_set_enabled(slice, true);
-    gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
-}
-
-static void audio_output_disable(void) {
-    pwm_set_gpio_level(AUDIO_PIN, 128);
-    gpio_set_function(AUDIO_PIN, GPIO_FUNC_SIO);
-    gpio_set_dir(AUDIO_PIN, GPIO_IN);
-    pwm_set_enabled(slice, false);
-}
 
 static uint16_t read_u16le(const uint8_t *bytes) {
     return (uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8);
@@ -70,7 +56,7 @@ static bool read_exact(void *buffer, UINT size) {
 }
 
 static bool supported_sample_rate(uint32_t rate) {
-    return rate == 16000 || rate == 44100 || rate == 48000 || rate == 22050;
+    return rate == 22050 || rate == 44100 || rate == 48000 || rate == 16000;
 }
 
 static bool read_wav_header(void) {
@@ -148,31 +134,49 @@ static void close_wav(void) {
     }
 }
 
+
 static void schedule_next_sample(uint alarm_num) {
     uint32_t interval = sample_period_us;
+
     sample_period_accumulator += sample_period_remainder;
+
     if (sample_period_accumulator >= sample_rate) {
         sample_period_accumulator -= sample_rate;
         interval++;
     }
 
-    while (true) {
-        next_sample_time = delayed_by_us(next_sample_time, interval);
-        if (!hardware_alarm_set_target(alarm_num, next_sample_time)) {
-            return;
-        }
+    next_sample_time = delayed_by_us(next_sample_time, interval);
+
+    // If the target was missed, schedule the next sample
+    // from the current time instead.
+    if (hardware_alarm_set_target(alarm_num, next_sample_time)) {
         next_sample_time = get_absolute_time();
+        schedule_next_sample(alarm_num);
     }
 }
 
 // Fires once per sample, independently of the faster PWM carrier.
+// Fires once per sample, independently of the faster PWM carrier.
 static void sample_alarm_callback(uint alarm_num) {
     if (playing && rd != wr) {
-        pwm_set_gpio_level(AUDIO_PIN, ring[rd & RING_MASK]);
+
+        // Read the 16-bit audio sample.
+        int16_t sample = ring[rd & RING_MASK];
+
+        // Convert signed 16-bit audio to 10-bit PWM.
+        uint16_t pwm_value =
+            (uint16_t)(((int32_t)sample + 32768) >> 6);
+
+        // Output audio through PWM.
+        pwm_set_gpio_level(AUDIO_PIN, pwm_value);
+
         rd++;
         sample_counter++;
+
     } else {
-        pwm_set_gpio_level(AUDIO_PIN, 128);
+        // Silence (middle of the PWM range).
+        pwm_set_gpio_level(AUDIO_PIN, 512);
+
         if (playing) {
             sample_counter++;
         }
@@ -184,15 +188,13 @@ static void sample_alarm_callback(uint alarm_num) {
 }
 
 void audio_init(void) {
+    gpio_set_function(AUDIO_PIN, GPIO_FUNC_PWM);
     slice = pwm_gpio_to_slice_num(AUDIO_PIN);
 
     pwm_config cfg = pwm_get_default_config();
-    pwm_config_set_wrap(&cfg, 255);
-    pwm_config_set_clkdiv(&cfg, 2.0f);
-    pwm_init(slice, &cfg, false);
-    pwm_set_gpio_level(AUDIO_PIN, 128);
-    gpio_init(AUDIO_PIN);
-    gpio_set_dir(AUDIO_PIN, GPIO_IN);
+    pwm_config_set_wrap(&cfg, 1023);
+    pwm_config_set_clkdiv(&cfg, 1.0f);
+    pwm_init(slice, &cfg, true);
 
     sample_alarm = hardware_alarm_claim_unused(true);
     hardware_alarm_set_callback(sample_alarm, sample_alarm_callback);
@@ -230,7 +232,6 @@ void audio_start(void) {
     sample_period_remainder = 1000000u % sample_rate;
     sample_period_accumulator = 0;
     next_sample_time = get_absolute_time();
-    audio_output_enable();
     playing = true;
     schedule_next_sample(sample_alarm);
 }
@@ -240,14 +241,13 @@ void audio_pause(void) {
 
     playing = false;
     hardware_alarm_cancel(sample_alarm);
-    audio_output_disable();
+    pwm_set_gpio_level(AUDIO_PIN, 512);
 }
 
 void audio_resume(void) {
     if (playing || !file_open) return;
 
     next_sample_time = get_absolute_time();
-    audio_output_enable();
     playing = true;
     schedule_next_sample(sample_alarm);
 }
@@ -286,7 +286,7 @@ void audio_refill(void) {
                 mono = (mono + right) / 2;
             }
 
-            ring[wr & RING_MASK] = (uint8_t)((mono + 32768) >> 8);
+            ring[wr & RING_MASK] = (uint16_t)mono;
             wr++;
         }
 
@@ -318,6 +318,6 @@ bool audio_is_finished(void) {
 void audio_stop(void) {
     playing = false;
     hardware_alarm_cancel(sample_alarm);
-    audio_output_disable();
+    pwm_set_gpio_level(AUDIO_PIN, 512);
     close_wav();
 }
