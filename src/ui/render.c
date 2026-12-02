@@ -331,12 +331,12 @@ static void draw_status(const game_state_t *st)
     tft_fill_rect(5, 4, 105, 39, PANEL_COLOR);
     tft_fill_rect(135, 4, 100, 39, PANEL_COLOR);
 
-    draw_text(10, 6, "SCORE", TEXT_COLOR, 1);
-    snprintf(number, sizeof(number), "%lu",
-             (unsigned long)st->score);
-    draw_text(10, 20, number, TEXT_COLOR, 1);
+    draw_text(8, 20, "PRESS * TO PAUSE", TEXT_COLOR, 1);
 
-    draw_text(137, 20, "PRESS * TO PAUSE", TEXT_COLOR, 1);
+    draw_text(145, 6, "COMBO", TEXT_COLOR, 1);
+    snprintf(number, sizeof(number), "%u",
+             (unsigned int)st->combo);
+    draw_text(145, 20, number, TEXT_COLOR, 1);
 
     // Clear and redraw hit timing instructions and judgement feedback.
     tft_fill_rect(0, 282, SCREEN_W, 38, PANEL_COLOR);
