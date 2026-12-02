@@ -65,6 +65,7 @@ static int previous_count = 0;
 static const uint8_t *get_glyph(char c)
 {
     static const uint8_t blank[5] = {0, 0, 0, 0, 0};
+    static const uint8_t star[5] = {0x14,0x08,0x3E,0x08,0x14};
 
     static const uint8_t digits[10][5] = {
         {0x3E,0x51,0x49,0x45,0x3E}, // 0
@@ -113,6 +114,9 @@ static const uint8_t *get_glyph(char c)
 
     if (c >= 'A' && c <= 'Z')
         return letters[c - 'A'];
+
+    if (c == '*')
+        return star;
 
     return blank;
 }
@@ -332,10 +336,7 @@ static void draw_status(const game_state_t *st)
              (unsigned long)st->score);
     draw_text(10, 20, number, TEXT_COLOR, 1);
 
-    draw_text(145, 6, "COMBO", TEXT_COLOR, 1);
-    snprintf(number, sizeof(number), "%u",
-             (unsigned int)st->combo);
-    draw_text(145, 20, number, TEXT_COLOR, 1);
+    draw_text(137, 20, "PRESS * TO PAUSE", TEXT_COLOR, 1);
 
     // Clear and redraw hit timing instructions and judgement feedback.
     tft_fill_rect(0, 282, SCREEN_W, 38, PANEL_COLOR);
