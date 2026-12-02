@@ -3,6 +3,8 @@
 
 #include "game_state.h"
 
+#define RESULTS_DISPLAY_MS 9000u
+
 // Public UI API functions required by the engine
 void ui_init(void);
 char ui_get_key(void);

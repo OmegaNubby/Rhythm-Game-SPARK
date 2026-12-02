@@ -280,7 +280,6 @@ select_song:
     // ---------------------------------------------------------
 
     ui_update(test_state);
-    render_frame(test_state, NULL, 0, tile_input_pressed_mask());
 
     printf("\n===============================\n");
     printf(" INTEGRATION TEST COMPLETE\n");
@@ -291,9 +290,25 @@ select_song:
            (unsigned long)audio_time_ms());
     printf("FSR monitoring: completed\n");
 
-    for (int i = 0; i < 90; i++) {
+    uint32_t results_start_ms = to_ms_since_boot(get_absolute_time());
+    int last_countdown = -1;
+    while (true) {
+        uint32_t elapsed_ms =
+            to_ms_since_boot(get_absolute_time()) - results_start_ms;
+        if (elapsed_ms >= RESULTS_DISPLAY_MS)
+            break;
+
+        uint8_t seconds_remaining =
+            (uint8_t)((RESULTS_DISPLAY_MS - elapsed_ms + 999u) / 1000u);
+        if (seconds_remaining != last_countdown) {
+            render_results(test_state, seconds_remaining);
+            last_countdown = seconds_remaining;
+        }
+
         ui_update(test_state);
-        sleep_ms(100);
+        if (ui_get_key() == '*')
+            break;
+        sleep_ms(50);
     }
 
     game_stop();

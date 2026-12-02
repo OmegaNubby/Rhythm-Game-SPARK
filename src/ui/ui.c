@@ -13,7 +13,7 @@
 #define UI_HAVE_OFFSET 1
 
 #define HUD_REFRESH_MS   100    // score/combo redraw rate while playing
-#define RESULTS_PAGE_MS  2000   // results screen rotates its second line
+#define RESULTS_PAGE_MS  2000   // results screen page duration
 #define MENU_POLL_MS     10
 
 // ---- Song table (key '1' -> index 0, and so on) ----
@@ -31,8 +31,6 @@ static bool     start_pending = false;    // menu returned a song, game hasn't s
 static int      prev_phase = -1;
 static unsigned last_seq = 0;             // last judgement_seq we displayed
 static uint32_t last_hud_ms = 0;
-static int32_t  offset_sum = 0;           // for average timing offset
-static int      offset_count = 0;
 static uint32_t last_score_shown = 0xFFFFFFFFu;   // 7-seg cache
 
 // ---- 7-seg helper: only shift data out when the score actually changed ----
@@ -63,7 +61,9 @@ static void lcd_wipe(void) {
 static const char *judge_name(judgement_t j) {
     switch (j) {
         case JUDGE_PERFECT: return "PERFECT";
+        case JUDGE_GREAT:   return "GREAT";
         case JUDGE_GOOD:    return "GOOD";
+        case JUDGE_BAD:     return "BAD";
         case JUDGE_MISS:    return "MISS";
         default:            return "";
     }
@@ -164,8 +164,6 @@ void ui_update(const game_state_t *st) {
         prev_phase = (int)st->phase;
         if (st->phase == GAME_PLAYING) {
             start_pending = false;          // game started fine
-            offset_sum = 0;
-            offset_count = 0;
             last_seq = st->judgement_seq;
             last_hud_ms = 0;                // force an immediate first draw
             last_score_shown = 0xFFFFFFFFu; // force 7-seg to redraw (shows 0)
@@ -182,8 +180,6 @@ void ui_update(const game_state_t *st) {
                 last_seq = st->judgement_seq;
 #if UI_HAVE_OFFSET
                 if (st->last_judgement != JUDGE_MISS) {
-                    offset_sum += st->last_offset_ms;
-                    offset_count++;
                     snprintf(line, sizeof line, "%-7s %+4dms",
                              judge_name(st->last_judgement), (int)st->last_offset_ms);
                 } else {
@@ -206,34 +202,30 @@ void ui_update(const game_state_t *st) {
 
         case GAME_RESULTS: {
             show_score(st->score);
-
-            snprintf(line, sizeof line, "Final:%lu", (unsigned long)st->score);
-            lcd_row(0, line);
-
-            unsigned total = (unsigned)st->hits + (unsigned)st->misses;
-            unsigned acc = total ? ((unsigned)st->hits * 100u) / total : 0;
-#if UI_HAVE_OFFSET
-            const int pages = 3;
-#else
-            const int pages = 2;
-#endif
-            int page = (int)((now / RESULTS_PAGE_MS) % pages);
+            int page = (int)((now / RESULTS_PAGE_MS) % 3);
 
             if (page == 0) {
-                snprintf(line, sizeof line, "Hits:%u Miss:%u",
-                         (unsigned)st->hits, (unsigned)st->misses);
+                snprintf(line, sizeof line, "Perfects:%u",
+                         (unsigned)st->perfects);
+                lcd_row(0, line);
+                snprintf(line, sizeof line, "Greats:%u",
+                         (unsigned)st->greats);
+                lcd_row(1, line);
             } else if (page == 1) {
-                snprintf(line, sizeof line, "Acc:%u%% Cmb:%u",
-                         acc, (unsigned)st->max_combo);
+                snprintf(line, sizeof line, "Goods:%u",
+                         (unsigned)st->goods);
+                lcd_row(0, line);
+                snprintf(line, sizeof line, "Bads:%u",
+                         (unsigned)st->bads);
+                lcd_row(1, line);
             } else {
-#if UI_HAVE_OFFSET
-                int avg = offset_count ? (int)(offset_sum / offset_count) : 0;
-                snprintf(line, sizeof line, "Avg:%+dms", avg);
-#else
-                line[0] = '\0';
-#endif
+                snprintf(line, sizeof line, "Misses:%u",
+                         (unsigned)st->misses);
+                lcd_row(0, line);
+                snprintf(line, sizeof line, "Max combo:%u",
+                         (unsigned)st->max_combo);
+                lcd_row(1, line);
             }
-            lcd_row(1, line);
             break;
         }
 

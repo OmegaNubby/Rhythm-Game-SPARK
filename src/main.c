@@ -128,16 +128,36 @@ int main(void) {
             break;
         }
 
-        case GAME_RESULTS:
+        case GAME_RESULTS: {
             ui_update(s);
             printf("Done. score=%lu max_combo=%u hits=%u misses=%u\n",
                    (unsigned long)s->score, s->max_combo, s->hits, s->misses);
-            for (int i = 0; i < 90; i++) {    // ~9 s: keep calling so results pages rotate
+
+            uint32_t results_start_ms =
+                to_ms_since_boot(get_absolute_time());
+            int last_countdown = -1;
+            while (true) {
+                uint32_t elapsed_ms =
+                    to_ms_since_boot(get_absolute_time()) - results_start_ms;
+                if (elapsed_ms >= RESULTS_DISPLAY_MS)
+                    break;
+
+                uint8_t seconds_remaining =
+                    (uint8_t)((RESULTS_DISPLAY_MS - elapsed_ms + 999u) / 1000u);
+                if (seconds_remaining != last_countdown) {
+                    render_results(s, seconds_remaining);
+                    last_countdown = seconds_remaining;
+                }
+
                 ui_update(s);
-                sleep_ms(100);
+                if (ui_get_key() == '*')
+                    break;
+                sleep_ms(50);
             }
-            game_stop();                  // back to GAME_MENU
+            game_stop();
+            render_reset();
             break;
+        }
 
         default:
             audio_refill();

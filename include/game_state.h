@@ -15,7 +15,9 @@ typedef enum {
     JUDGE_NONE,
     JUDGE_GOOD,
     JUDGE_PERFECT,
-    JUDGE_MISS
+    JUDGE_MISS,
+    JUDGE_GREAT,
+    JUDGE_BAD
 } judgement_t;
 
 typedef struct {
@@ -25,6 +27,10 @@ typedef struct {
     uint16_t     max_combo;
     uint16_t     hits;
     uint16_t     misses;
+    uint16_t     perfects;
+    uint16_t     greats;
+    uint16_t     goods;
+    uint16_t     bads;
     uint32_t     song_time_ms;     // audio clock at last game_update()
     judgement_t  last_judgement;   // most recent result, for hit feedback
     uint8_t      last_lane;
@@ -47,7 +53,8 @@ typedef struct {
 
 // ---- Implemented by P1 (engine) ----
 void game_init(void);
-void game_start(int song_index, uint8_t difficulty);   // difficulty 1..3
+// Difficulty is retained for API compatibility; timing tiers are fixed.
+void game_start(int song_index, uint8_t difficulty);
 void game_pause(void);
 void game_resume(void);
 void game_stop(void);

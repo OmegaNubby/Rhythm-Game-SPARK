@@ -18,13 +18,17 @@
 
 #define NOTE_TRAVEL_MS       1364   // 1500 ms at 1.1x scroll speed
 #define MAX_ACTIVE           MAX_NOTE_VIEWS
-#define PERFECT_BASE_MS      40     // widened at lower difficulty
-#define GOOD_BASE_MS         80
+#define PERFECT_WINDOW_MS    50
+#define GREAT_WINDOW_MS      100
+#define GOOD_WINDOW_MS       150
+#define BAD_WINDOW_MS        200
 #define HOLD_RELEASE_TOL_MS  120    // may release this early and still count
 #define TAP_CLEAR_MS         180    // time for a 12 px tap to clear the hit line
 #define HOLD_BONUS           200
 #define SCORE_PERFECT        300
+#define SCORE_GREAT          200
 #define SCORE_GOOD           100
+#define SCORE_BAD            50
 
 typedef enum {
     SLOT_FREE,
@@ -42,8 +46,6 @@ static slot_t        slots[MAX_ACTIVE];
 static game_state_t  st;
 static chart_note_t  lookahead;
 static bool          have_lookahead;
-static uint32_t      perfect_ms = PERFECT_BASE_MS;
-static uint32_t      good_ms    = GOOD_BASE_MS;
 
 // ---------------------------------------------------------------- helpers
 
@@ -57,15 +59,37 @@ static void set_judgement(judgement_t j, uint8_t lane) {
     st.judgement_seq++;
 }
 
-static void register_hit(bool perfect, uint8_t lane) {
-    uint32_t base = perfect ? SCORE_PERFECT : SCORE_GOOD;
-    uint32_t mult = 1 + st.combo / 20;          // x2 at 20 combo ... x4 max
-    if (mult > 4) mult = 4;
-    st.score += base * mult;
+static void register_hit(judgement_t judgement, uint8_t lane) {
+    uint32_t points;
+    switch (judgement) {
+        case JUDGE_PERFECT:
+            points = SCORE_PERFECT;
+            st.perfects++;
+            break;
+        case JUDGE_GREAT:
+            points = SCORE_GREAT;
+            st.greats++;
+            break;
+        case JUDGE_GOOD:
+            points = SCORE_GOOD;
+            st.goods++;
+            break;
+        case JUDGE_BAD:
+            points = SCORE_BAD;
+            st.bads++;
+            break;
+        case JUDGE_NONE:
+        case JUDGE_MISS:
+            return;
+        default:
+            return;
+    }
+
+    st.score += points;
     st.combo++;
     if (st.combo > st.max_combo) st.max_combo = st.combo;
     st.hits++;
-    set_judgement(perfect ? JUDGE_PERFECT : JUDGE_GOOD, lane);
+    set_judgement(judgement, lane);
 }
 
 static void register_miss(uint8_t lane) {
@@ -102,7 +126,7 @@ static void handle_press(const tile_event_t *ev) {
             continue;
         int32_t signed_err = (int32_t)ev->time_ms - (int32_t)slots[i].note.time_ms;
         int32_t err = signed_err < 0 ? -signed_err : signed_err;
-        if (err <= (int32_t)good_ms && err < best_err) {
+        if (err <= BAD_WINDOW_MS && err < best_err) {
             best = i;
             best_err = err;
             best_signed = signed_err;
@@ -111,7 +135,16 @@ static void handle_press(const tile_event_t *ev) {
     if (best < 0) return;   // stray tap: no penalty
 
     st.last_offset_ms = (int16_t)best_signed;   // before register_hit bumps judgement_seq
-    register_hit(best_err <= (int32_t)perfect_ms, ev->lane);
+    judgement_t judgement;
+    if (best_err <= PERFECT_WINDOW_MS)
+        judgement = JUDGE_PERFECT;
+    else if (best_err <= GREAT_WINDOW_MS)
+        judgement = JUDGE_GREAT;
+    else if (best_err <= GOOD_WINDOW_MS)
+        judgement = JUDGE_GOOD;
+    else
+        judgement = JUDGE_BAD;
+    register_hit(judgement, ev->lane);
     if (slots[best].note.duration_ms > 0)
         slots[best].state = SLOT_HOLDING;
     else
@@ -141,15 +174,10 @@ void game_init(void) {
 }
 
 void game_start(int song_index, uint8_t difficulty) {
-    if (difficulty < 1) difficulty = 1;
-    if (difficulty > 3) difficulty = 3;
+    (void)difficulty; // Timing tiers are fixed across difficulties.
 
     memset(&st, 0, sizeof(st));
     clear_slots();
-
-    // Harder difficulty = tighter windows.
-    perfect_ms = PERFECT_BASE_MS + (3 - difficulty) * 10;
-    good_ms    = GOOD_BASE_MS    + (3 - difficulty) * 20;
 
     if (!chart_open(song_index) ||
         !audio_load(chart_audio_path(song_index))) {
@@ -212,7 +240,7 @@ void game_update(void) {
     // 3. expire notes
     for (int i = 0; i < MAX_ACTIVE; i++) {
         if (slots[i].state == SLOT_PENDING) {
-            if (now > slots[i].note.time_ms + good_ms) {
+            if (now > slots[i].note.time_ms + BAD_WINDOW_MS) {
                 register_miss(slots[i].note.lane);
                 slots[i].state = SLOT_PASSED;
             }

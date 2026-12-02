@@ -167,6 +167,15 @@ static void draw_text(int x, int y, const char *text,
     }
 }
 
+static void draw_centered_text(int y, const char *text, uint16_t color)
+{
+    int text_width = 0;
+    for (const char *p = text; *p; p++)
+        text_width += 6;
+
+    draw_text((SCREEN_W - text_width) / 2, y, text, color, 1);
+}
+
 // --------------------------------------------------
 // Static screen drawing
 // --------------------------------------------------
@@ -356,8 +365,16 @@ static void draw_status(const game_state_t *st)
             judgement = "PERFECT";
             break;
 
+        case JUDGE_GREAT:
+            judgement = "GREAT";
+            break;
+
         case JUDGE_GOOD:
             judgement = "GOOD";
+            break;
+
+        case JUDGE_BAD:
+            judgement = "BAD";
             break;
 
         case JUDGE_MISS:
@@ -375,6 +392,35 @@ static void draw_status(const game_state_t *st)
     int x = (SCREEN_W - text_width) / 2;
 
     draw_text(x, judgement_y, judgement, TEXT_COLOR, 1);
+}
+
+void render_results(const game_state_t *st, uint8_t seconds_remaining)
+{
+    if (st == NULL)
+        return;
+
+    char line[32];
+    previous_count = 0;
+    tft_fill_screen(BG_COLOR);
+    tft_fill_rect(0, 0, SCREEN_W, 47, PANEL_COLOR);
+    draw_centered_text(18, "RESULTS", TEXT_COLOR);
+
+    snprintf(line, sizeof(line), "PERFECTS %u", (unsigned)st->perfects);
+    draw_centered_text(70, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "GREATS %u", (unsigned)st->greats);
+    draw_centered_text(102, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "GOODS %u", (unsigned)st->goods);
+    draw_centered_text(134, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "BADS %u", (unsigned)st->bads);
+    draw_centered_text(166, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "MISSES %u", (unsigned)st->misses);
+    draw_centered_text(198, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "HIGHEST COMBO %u",
+             (unsigned)st->max_combo);
+    draw_centered_text(238, line, TEXT_COLOR);
+    snprintf(line, sizeof(line), "MENU IN %u SECONDS",
+             (unsigned)seconds_remaining);
+    draw_centered_text(286, line, TEXT_COLOR);
 }
 
 // --------------------------------------------------
