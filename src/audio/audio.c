@@ -56,7 +56,7 @@ static bool read_exact(void *buffer, UINT size) {
 }
 
 static bool supported_sample_rate(uint32_t rate) {
-    return rate == 16000 || rate == 44100 || rate == 48000;
+    return rate == 16000 || rate == 44100 || rate == 48000 || rate == 22050;
 }
 
 static bool read_wav_header(void) {
