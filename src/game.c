@@ -18,11 +18,11 @@
 
 #define NOTE_TRAVEL_MS       1364   // 1500 ms at 1.1x scroll speed
 #define MAX_ACTIVE           MAX_NOTE_VIEWS
-#define PERFECT_WINDOW_MS    50
-#define GREAT_WINDOW_MS      100
-#define GOOD_WINDOW_MS       150
-#define BAD_WINDOW_MS        200
-#define HOLD_RELEASE_TOL_MS  120    // may release this early and still count
+#define PERFECT_WINDOW_MS    30
+#define GREAT_WINDOW_MS      75
+#define GOOD_WINDOW_MS       125
+#define BAD_WINDOW_MS        150
+#define HOLD_RELEASE_TOL_MS  100    // may release this early and still count
 #define TAP_CLEAR_MS         180    // time for a 12 px tap to clear the hit line
 #define HOLD_BONUS           200
 #define SCORE_PERFECT        300
